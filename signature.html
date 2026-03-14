@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Add Signature to PDF</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
+
+<style>
+
+body{
+font-family:Arial;
+background:linear-gradient(135deg,#eef2ff,#dbe4ff);
+padding:40px;
+margin:0;
+}
+
+.container{
+background:white;
+padding:30px;
+max-width:900px;
+margin:auto;
+border-radius:10px;
+box-shadow:0 10px 30px rgba(0,0,0,0.1);
+text-align:center;
+}
+
+canvas{
+border:1px solid #ddd;
+margin-top:20px;
+cursor:pointer;
+}
+
+#signaturePad{
+cursor:crosshair;
+}
+
+.controls{
+margin-top:20px;
+}
+
+button{
+margin:10px;
+background:#6366f1;
+color:white;
+border:none;
+padding:10px 18px;
+border-radius:6px;
+cursor:pointer;
+}
+
+button:hover{
+background:#4f46e5;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>Add Signature to PDF</h1>
+
+<input type="file" id="upload" accept="application/pdf">
+
+<div class="controls">
+
+<p>Draw your signature</p>
+
+<canvas id="signaturePad" width="300" height="120"></canvas>
+
+<br>
+
+<button onclick="clearSignature()">Clear Signature</button>
+<button onclick="generatePDF()">Generate Signed PDF</button>
+
+</div>
+
+<br>
+
+<canvas id="pdfCanvas"></canvas>
+
+<br>
+
+<a id="downloadLink" style="display:none">Download Signed PDF</a>
+
+</div>
+
+<script>
+
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+let previewBytes = null;
+let editBytes = null;
+
+let pdfjsDoc;
+let scale = 1.5;
+
+let signatureImage = null;
+let signaturePosition = null;
+
+const pdfCanvas = document.getElementById("pdfCanvas");
+const pdfCtx = pdfCanvas.getContext("2d");
+
+const sigCanvas = document.getElementById("signaturePad");
+const sigCtx = sigCanvas.getContext("2d");
+
+let drawing = false;
+
+/* SIGNATURE DRAWING */
+
+sigCanvas.addEventListener("mousedown", ()=> drawing = true);
+
+sigCanvas.addEventListener("mouseup", ()=> {
+drawing = false;
+signatureImage = sigCanvas.toDataURL();
+});
+
+sigCanvas.addEventListener("mousemove", draw);
+
+function draw(e){
+
+if(!drawing) return;
+
+const rect = sigCanvas.getBoundingClientRect();
+
+const x = e.clientX - rect.left;
+const y = e.clientY - rect.top;
+
+sigCtx.lineWidth = 2;
+sigCtx.lineCap = "round";
+
+sigCtx.lineTo(x,y);
+sigCtx.stroke();
+sigCtx.beginPath();
+sigCtx.moveTo(x,y);
+
+}
+
+function clearSignature(){
+sigCtx.clearRect(0,0,sigCanvas.width,sigCanvas.height);
+signatureImage = null;
+}
+
+/* LOAD PDF */
+
+document.getElementById("upload").addEventListener("change", async e=>{
+
+const file = e.target.files[0];
+if(!file) return;
+
+const buffer = await file.arrayBuffer();
+
+previewBytes = buffer.slice(0);
+editBytes = buffer.slice(0);
+
+pdfjsDoc = await pdfjsLib.getDocument(new Uint8Array(previewBytes)).promise;
+
+renderPage(1);
+
+});
+
+/* RENDER PAGE */
+
+async function renderPage(num){
+
+const page = await pdfjsDoc.getPage(num);
+
+const viewport = page.getViewport({scale});
+
+pdfCanvas.height = viewport.height;
+pdfCanvas.width = viewport.width;
+
+await page.render({
+canvasContext:pdfCtx,
+viewport:viewport
+}).promise;
+
+}
+
+/* PLACE SIGNATURE */
+
+pdfCanvas.addEventListener("click", e=>{
+
+if(!signatureImage) return;
+
+const rect = pdfCanvas.getBoundingClientRect();
+
+const x = (e.clientX - rect.left)/scale;
+const y = (pdfCanvas.height - (e.clientY - rect.top))/scale;
+
+signaturePosition = {x,y};
+
+drawSignaturePreview();
+
+});
+
+/* PREVIEW SIGNATURE */
+
+function drawSignaturePreview(){
+
+const img = new Image();
+
+img.src = signatureImage;
+
+img.onload = ()=>{
+
+pdfCtx.drawImage(
+img,
+signaturePosition.x*scale,
+pdfCanvas.height - signaturePosition.y*scale - 50,
+120,
+50
+);
+
+};
+
+}
+
+/* GENERATE PDF */
+
+async function generatePDF(){
+
+if(!editBytes){
+alert("Upload PDF first");
+return;
+}
+
+if(!signatureImage){
+alert("Draw signature first");
+return;
+}
+
+const pdfDoc = await PDFLib.PDFDocument.load(editBytes);
+
+const page = pdfDoc.getPage(0);
+
+const png = await pdfDoc.embedPng(signatureImage);
+
+page.drawImage(png,{
+x:signaturePosition.x,
+y:signaturePosition.y,
+width:120,
+height:50
+});
+
+const newBytes = await pdfDoc.save();
+
+const blob = new Blob([newBytes],{type:"application/pdf"});
+
+const url = URL.createObjectURL(blob);
+
+const link = document.getElementById("downloadLink");
+
+link.href = url;
+link.download = "signed.pdf";
+link.style.display = "block";
+
+}
+
+</script>
+
+</body>
+</html>

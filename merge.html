@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Merge PDF</title>
+
+<!-- PDF-LIB -->
+<script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
+
+<style>
+
+/* ========================
+   PAGE STYLE
+======================== */
+
+body{
+font-family: Arial, sans-serif;
+background: linear-gradient(135deg,#eef2ff,#dbe4ff);
+display:flex;
+justify-content:center;
+align-items:center;
+height:100vh;
+margin:0;
+}
+
+/* ========================
+   TOOL CONTAINER
+======================== */
+
+.container{
+background:white;
+padding:40px;
+border-radius:12px;
+box-shadow:0 10px 30px rgba(0,0,0,0.1);
+width:450px;
+text-align:center;
+}
+
+h1{
+margin-bottom:10px;
+}
+
+p{
+color:#6b7280;
+margin-bottom:25px;
+}
+
+/* ========================
+   DROP ZONE
+======================== */
+
+.drop-zone{
+border:2px dashed #6366f1;
+padding:30px;
+border-radius:10px;
+cursor:pointer;
+margin-bottom:20px;
+transition:0.2s;
+}
+
+.drop-zone:hover{
+background:#f5f7ff;
+}
+
+.drop-zone.dragover{
+background:#eef2ff;
+}
+
+/* ========================
+   FILE LIST
+======================== */
+
+.file-list{
+text-align:left;
+margin-top:15px;
+}
+
+.file-item{
+display:flex;
+justify-content:space-between;
+align-items:center;
+background:#f8fafc;
+padding:8px 10px;
+border-radius:6px;
+margin-bottom:6px;
+font-size:14px;
+}
+
+.remove-btn{
+background:#ef4444;
+border:none;
+color:white;
+padding:4px 8px;
+border-radius:4px;
+cursor:pointer;
+font-size:12px;
+}
+
+.remove-btn:hover{
+background:#dc2626;
+}
+
+/* ========================
+   BUTTON
+======================== */
+
+button{
+background:#6366f1;
+color:white;
+border:none;
+padding:12px 22px;
+border-radius:6px;
+font-size:15px;
+cursor:pointer;
+margin-top:15px;
+}
+
+button:hover{
+background:#4f46e5;
+}
+
+/* ========================
+   DOWNLOAD LINK
+======================== */
+
+#downloadLink{
+display:none;
+margin-top:20px;
+color:#6366f1;
+font-weight:bold;
+text-decoration:none;
+display:block;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>Merge PDF</h1>
+<p>Drag & drop PDFs or click below to upload.</p>
+
+<div class="drop-zone" id="dropZone">
+Drop PDF files here or click to upload
+<input type="file" id="fileInput" accept="application/pdf" multiple hidden>
+</div>
+
+<div class="file-list" id="fileList"></div>
+
+<button onclick="mergePDF()">Merge PDFs</button>
+
+<a id="downloadLink"></a>
+
+</div>
+
+<script>
+
+/* ========================
+   FILE HANDLING
+======================== */
+
+const dropZone = document.getElementById("dropZone");
+const fileInput = document.getElementById("fileInput");
+const fileList = document.getElementById("fileList");
+
+let files = [];
+
+/* Click upload */
+
+dropZone.addEventListener("click", () => {
+fileInput.click();
+});
+
+/* File input */
+
+fileInput.addEventListener("change", (e) => {
+addFiles(e.target.files);
+});
+
+/* Drag events */
+
+dropZone.addEventListener("dragover", (e)=>{
+e.preventDefault();
+dropZone.classList.add("dragover");
+});
+
+dropZone.addEventListener("dragleave", ()=>{
+dropZone.classList.remove("dragover");
+});
+
+dropZone.addEventListener("drop", (e)=>{
+e.preventDefault();
+dropZone.classList.remove("dragover");
+addFiles(e.dataTransfer.files);
+});
+
+/* ========================
+   ADD FILES
+======================== */
+
+function addFiles(newFiles){
+
+for(let file of newFiles){
+
+if(file.type === "application/pdf"){
+files.push(file);
+}
+
+}
+
+renderFileList();
+
+}
+
+/* ========================
+   SHOW FILE LIST
+======================== */
+
+function renderFileList(){
+
+fileList.innerHTML = "";
+
+files.forEach((file,index)=>{
+
+const div = document.createElement("div");
+div.className="file-item";
+
+div.innerHTML = `
+${file.name}
+<button class="remove-btn" onclick="removeFile(${index})">X</button>
+`;
+
+fileList.appendChild(div);
+
+});
+
+}
+
+/* ========================
+   REMOVE FILE
+======================== */
+
+function removeFile(index){
+
+files.splice(index,1);
+renderFileList();
+
+}
+
+/* ========================
+   MERGE PDF
+======================== */
+
+async function mergePDF(){
+
+if(files.length < 2){
+alert("Please add at least 2 PDF files.");
+return;
+}
+
+const mergedPdf = await PDFLib.PDFDocument.create();
+
+for(const file of files){
+
+const bytes = await file.arrayBuffer();
+
+const pdf = await PDFLib.PDFDocument.load(bytes);
+
+const pages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
+
+pages.forEach(page => mergedPdf.addPage(page));
+
+}
+
+const mergedBytes = await mergedPdf.save();
+
+const blob = new Blob([mergedBytes], {type:"application/pdf"});
+
+const url = URL.createObjectURL(blob);
+
+const link = document.getElementById("downloadLink");
+
+link.href = url;
+link.download = "merged.pdf";
+link.textContent = "Download Merged PDF";
+link.style.display="block";
+
+}
+
+</script>
+
+</body>
+</html>

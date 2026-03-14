@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Rotate PDF</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
+
+<style>
+
+body{
+font-family:Arial;
+background:linear-gradient(135deg,#eef2ff,#dbe4ff);
+padding:40px;
+margin:0;
+}
+
+.container{
+background:white;
+padding:30px;
+border-radius:10px;
+max-width:900px;
+margin:auto;
+box-shadow:0 10px 30px rgba(0,0,0,0.1);
+text-align:center;
+}
+
+.preview{
+display:grid;
+grid-template-columns:repeat(auto-fill,150px);
+gap:15px;
+justify-content:center;
+margin-top:25px;
+}
+
+.page{
+border:1px solid #ddd;
+border-radius:6px;
+padding:5px;
+background:#f9fafc;
+position:relative;
+}
+
+canvas{
+width:100%;
+}
+
+.rotate-btn{
+position:absolute;
+bottom:5px;
+left:5px;
+right:5px;
+background:#6366f1;
+color:white;
+border:none;
+padding:6px;
+font-size:12px;
+cursor:pointer;
+border-radius:4px;
+}
+
+.rotate-btn:hover{
+background:#4f46e5;
+}
+
+button{
+margin-top:20px;
+background:#6366f1;
+color:white;
+border:none;
+padding:12px 20px;
+border-radius:6px;
+cursor:pointer;
+}
+
+button:hover{
+background:#4f46e5;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>Rotate PDF</h1>
+<p>Upload a PDF and rotate pages</p>
+
+<input type="file" id="pdfUpload" accept="application/pdf">
+
+<br>
+
+<button id="downloadBtn">Download Rotated PDF</button>
+
+<div class="preview" id="preview"></div>
+
+</div>
+
+<script>
+
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+let previewBytes = null;
+let editBytes = null;
+let rotations = [];
+
+/* LOAD PDF */
+
+document.getElementById("pdfUpload").addEventListener("change", async (e)=>{
+
+const file = e.target.files[0];
+if(!file) return;
+
+const buffer = await file.arrayBuffer();
+
+/* create two copies */
+
+previewBytes = buffer.slice(0);
+editBytes = buffer.slice(0);
+
+const pdf = await pdfjsLib.getDocument(new Uint8Array(previewBytes)).promise;
+
+const preview = document.getElementById("preview");
+preview.innerHTML="";
+
+rotations = [];
+
+for(let i=1;i<=pdf.numPages;i++){
+
+rotations.push(0);
+
+const page = await pdf.getPage(i);
+
+const viewport = page.getViewport({scale:0.5});
+
+const canvas = document.createElement("canvas");
+const context = canvas.getContext("2d");
+
+canvas.height = viewport.height;
+canvas.width = viewport.width;
+
+await page.render({
+canvasContext:context,
+viewport:viewport
+}).promise;
+
+const pageDiv = document.createElement("div");
+pageDiv.className="page";
+
+const rotateBtn = document.createElement("button");
+rotateBtn.className="rotate-btn";
+rotateBtn.textContent="Rotate";
+
+rotateBtn.onclick = ()=>{
+rotations[i-1]+=90;
+canvas.style.transform=`rotate(${rotations[i-1]}deg)`;
+};
+
+pageDiv.appendChild(canvas);
+pageDiv.appendChild(rotateBtn);
+
+preview.appendChild(pageDiv);
+
+}
+
+});
+
+/* DOWNLOAD ROTATED PDF */
+
+document.getElementById("downloadBtn").addEventListener("click", async ()=>{
+
+if(!editBytes){
+alert("Upload a PDF first");
+return;
+}
+
+const pdfDoc = await PDFLib.PDFDocument.load(editBytes);
+
+const pages = pdfDoc.getPages();
+
+pages.forEach((page,index)=>{
+
+const currentRotation = page.getRotation().angle;
+const newRotation = currentRotation + rotations[index];
+
+page.setRotation(PDFLib.degrees(newRotation));
+
+});
+
+const newBytes = await pdfDoc.save();
+
+/* download */
+
+const blob = new Blob([newBytes], {type:"application/pdf"});
+const url = URL.createObjectURL(blob);
+
+const link = document.createElement("a");
+link.href = url;
+link.download = "rotated.pdf";
+
+document.body.appendChild(link);
+link.click();
+document.body.removeChild(link);
+
+URL.revokeObjectURL(url);
+
+});
+
+</script>
+
+</body>
+</html>
